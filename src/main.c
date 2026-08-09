@@ -9,6 +9,7 @@
 #include <string.h>
 #include <errno.h>
 #include <unistd.h>
+#include <pthread.h>
 
 //MAIN.C
 int main(void)
@@ -29,9 +30,27 @@ int main(void)
             fprintf(stderr, "Error: %s\n", strerror(errno));
             continue;
         }
-        atender_cliente(cli_fd);
-        close(cli_fd);
+
+        int *pclient = malloc(sizeof(int));
+        if(pclient == NULL)
+        {
+            close(cli_fd);
+            continue;
+        }
+        
+        *pclient = cli_fd;
+
+        pthread_t tid;
+        if(pthread_create(&tid,NULL,felipe_hilos,pclient) != 0)
+        {
+            fprintf(stderr,"Error creando el Hilo: %s\n",strerror(errno));
+            close(cli_fd);
+            free(pclient);
+            continue;
+        }
+        pthread_detach(tid);
     }
+    
     close(socknum);
     return 0;
 }

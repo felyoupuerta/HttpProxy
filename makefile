@@ -1,28 +1,33 @@
-# Compilador y flags
 CC = gcc
-CFLAGS = -Wall -Wextra -std=c11 -I.
-LDFLAGS =
+CFLAGS = -Wall -Wextra -std=c11 -Isrc -pthread
+LDFLAGS = -pthread
 
-# Nombre del ejecutable
-TARGET = proxy
 
-# Detectar automáticamente todos los archivos .c y generar sus correspondientes .o
-SRCS = $(wildcard *.c)
-OBJS = $(SRCS:.c=.o)
+SRC_DIR = src
+OBJ_DIR = obj
 
-# Regla por defecto (se ejecuta al poner 'make')
+
+SRCS = $(wildcard $(SRC_DIR)/*.c)
+OBJS = $(patsubst $(SRC_DIR)/%.c, $(OBJ_DIR)/%.o, $(SRCS))
+
+
+TARGET = fprx
+
 all: $(TARGET)
 
-# Compilación del ejecutable final
+
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 
-# Regla genérica para compilar archivos objeto (.o) a partir de los fuentes (.c)
-%.o: %.c
+
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# Limpieza de archivos generados
+
+$(OBJ_DIR):
+	mkdir -p $(OBJ_DIR)
+
 clean:
-	rm -f $(OBJS) $(TARGET)
+	rm -rf $(OBJ_DIR) $(TARGET)
 
 .PHONY: all clean

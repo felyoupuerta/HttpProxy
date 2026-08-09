@@ -11,6 +11,8 @@
 #include <arpa/inet.h>
 #include <string.h>
 #include <errno.h>
+#include <pthread.h>
+
 
 int crea_socket()
 {
@@ -65,15 +67,37 @@ void atender_cliente(int client_fd)
     if(recibir <= 0)
     {
         fprintf(stderr,"Error: %s\n",strerror(errno));
+        return;
     }
 
     printf("Mensaje recibido\n\n");
     int parseo = parse_http_request(buffer,&req);
+    if(parseo < 0)
+    {
+        fprintf(stderr, "Error al parsear la peticion\n");
+        return;   
+    }
+    if (strncmp(req.path, "http://", 7) == 0)
+    {
+        char *real_path = strchr(req.path + 7, '/');
+        if (real_path)
+        {
+            memmove(req.path,real_path,strlen(real_path) + 1);
+        }
+        else
+        {
+            strcpy(req.path,"/");
+        }
+    }
+
+
     int remote_fd = conectar_servidor_remoto(&req);
     if (remote_fd < 0) 
     {
         return;
     }
+
+
     char peticion_remota[BUFFER];
     snprintf(peticion_remota, sizeof(peticion_remota),"%s %s HTTP/1.1\r\n"
                                                        "Host: %s\r\n"
@@ -101,4 +125,16 @@ void atender_cliente(int client_fd)
 
         //Cierro el socket remoto
         close(remote_fd);
+}
+void *felipe_hilos(void *arg)
+{
+    int client_fd = *(int *)arg;
+
+    free(arg);
+    
+    atender_cliente(client_fd);
+
+    close(client_fd);
+
+    return NULL;
 }
