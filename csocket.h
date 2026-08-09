@@ -1,0 +1,11 @@
+#ifndef CSOCKET_H
+#define CSOCKET_H
+
+#define BACKLOG 50
+#define PORT 8181
+#define BUFFER 4096
+int crea_socket();
+
+void atender_cliente(int client_fd);
+
+#endif /* CSOCKET_H */
