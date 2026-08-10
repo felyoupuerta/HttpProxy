@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
@@ -54,8 +55,11 @@ int crea_socket()
         exit(EXIT_FAILURE);
     }
 
+    printf("[DEBUG] Proxy escuchando en puerto %d\n", PORT);
     return sockfd;
 }
+
+
 
 void atender_cliente(int client_fd)
 {
@@ -63,69 +67,82 @@ void atender_cliente(int client_fd)
     char buffer[BUFFER];
     memset(buffer, 0, sizeof(buffer));
 
-    int recibir = recv(client_fd,buffer,sizeof(buffer) -1, 0);
-    if(recibir <= 0)
+    int recibir = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
+    if (recibir <= 0)
     {
-        fprintf(stderr,"Error: %s\n",strerror(errno));
+        return;
+    }
+    printf("[DEBUG] Datos recibidos desde el cliente: %d bytes\n", recibir);
+
+    int parseo = parse_http_request(buffer, &req);
+    if (parseo < 0)
+    {
         return;
     }
 
-    printf("Mensaje recibido\n\n");
-    int parseo = parse_http_request(buffer,&req);
-    if(parseo < 0)
-    {
-        fprintf(stderr, "Error al parsear la peticion\n");
-        return;   
-    }
     if (strncmp(req.path, "http://", 7) == 0)
     {
         char *real_path = strchr(req.path + 7, '/');
         if (real_path)
         {
-            memmove(req.path,real_path,strlen(real_path) + 1);
+            memmove(req.path, real_path, strlen(real_path) + 1);
         }
         else
         {
-            strcpy(req.path,"/");
+            strcpy(req.path, "/");
         }
     }
 
-
-    int remote_fd = conectar_servidor_remoto(&req);
-    if (remote_fd < 0) 
+    if (strcmp(req.metodo, "CONNECT") == 0)
     {
+        char *resp_501 = "HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n";
+        send(client_fd, resp_501, strlen(resp_501), 0);
         return;
     }
 
+    int remote_fd = conectar_servidor_remoto(&req);
+    if (remote_fd < 0)
+    {
+        char *resp_502 = "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n";
+        send(client_fd, resp_502, strlen(resp_502), 0);
+        return;
+    }
 
     char peticion_remota[BUFFER];
-    snprintf(peticion_remota, sizeof(peticion_remota),"%s %s HTTP/1.1\r\n"
-                                                       "Host: %s\r\n"
-                                                       "User-Agent: curl/8.15.0\r\n"
-                                                       "Connection: close\r\n"
-                                                       "\r\n",
-                                                       req.metodo, req.path, req.host);
+    snprintf(peticion_remota, sizeof(peticion_remota),
+             "%s %s HTTP/1.1\r\n"
+             "Host: %s\r\n"
+             "User-Agent: Mozilla/5.0 (X11; Linux x86_64)\r\n"
+             "Accept: */*\r\n"
+             "Connection: close\r\n"
+             "\r\n",
+             req.metodo, req.path, req.host);
 
-    int env = send(remote_fd, peticion_remota, strlen(peticion_remota), 0);
-        if (env < 0)
-        {
-            fprintf(stderr, "Error enviando al servidor remoto: %s\n", strerror(errno));
-            close(remote_fd);
-            return;
-        }
-
-        //Bucle de respuesta
-        while (1)
-        {
-            int bytes_remotos = recv(remote_fd, buffer, sizeof(buffer), 0);
-            if (bytes_remotos <= 0) break;
-
-            send(client_fd, buffer, bytes_remotos, 0);
-        }
-
-        //Cierro el socket remoto
+    printf("[DEBUG] Petición parseada -> método: %s, host: %s, puerto: %d, path: %s\n",req.metodo,req.host,req.port,
+										       req.path);
+    if (send(remote_fd, peticion_remota, strlen(peticion_remota), 0) < 0)
+    {
         close(remote_fd);
+        return;
+    }
+
+    struct timeval tv_remoto;
+    tv_remoto.tv_sec = 0;
+    tv_remoto.tv_usec = 300000; // 300 milisegundos
+    setsockopt(remote_fd, SOL_SOCKET, SO_RCVTIMEO, &tv_remoto, sizeof(tv_remoto));
+	
+    //Bucle de respuesta
+    while (1)
+    {
+        int bytes_remotos = recv(remote_fd, buffer, sizeof(buffer), 0);
+        if (bytes_remotos <= 0) break;
+        send(client_fd, buffer, bytes_remotos, 0);
+    }
+
+    close(remote_fd);
 }
+
+
 void *felipe_hilos(void *arg)
 {
     int client_fd = *(int *)arg;
@@ -137,4 +154,4 @@ void *felipe_hilos(void *arg)
     close(client_fd);
 
     return NULL;
-}
+} 
