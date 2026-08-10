@@ -8,6 +8,7 @@ struct Request
     char host[256];
     int port;
     char path[512];
+    int keep_alive;
 };
 
 

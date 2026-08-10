@@ -1,4 +1,5 @@
 #include "csocket.h"
+#include "threadpool.h"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -10,12 +11,14 @@
 #include <errno.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <netinet/tcp.h>
 
 //MAIN.C
 int main(void)
 {
     int socknum = crea_socket();
-    
+    threadpool_iniciar();
+
     //ESTRUCTURA DEL CLIENTE Y SU TAMAÑO 
     struct sockaddr_in cliente;
     socklen_t tam = sizeof(cliente);
@@ -31,24 +34,11 @@ int main(void)
             continue;
         }
 
-        int *pclient = malloc(sizeof(int));
-        if(pclient == NULL)
-        {
-            close(cli_fd);
-            continue;
-        }
-        
-        *pclient = cli_fd;
+        //DESACTIVAMOS NAGLE PARA NO RETRASAR PAQUETES CHICOS
+        int nodelay = 1;
+        setsockopt(cli_fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
 
-        pthread_t tid;
-        if(pthread_create(&tid,NULL,felipe_hilos,pclient) != 0)
-        {
-            fprintf(stderr,"Error creando el Hilo: %s\n",strerror(errno));
-            close(cli_fd);
-            free(pclient);
-            continue;
-        }
-        pthread_detach(tid);
+        threadpool_encolar(cli_fd);
     }
     
     close(socknum);

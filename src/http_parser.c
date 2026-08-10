@@ -1,5 +1,8 @@
+#define _POSIX_C_SOURCE 200112L
+
 #include    "http_parser.h"
 #include    <string.h>
+#include    <strings.h>
 #include    <stdio.h>
 #include    <unistd.h>
 #include    <stdlib.h>
@@ -24,6 +27,7 @@ int parse_http_request(const char *buffer,struct Request *req)
     }
 
     req->port = 80;
+    req->keep_alive = 0;
 
     char *p = strstr(buffer, "Host:");
     if(p)
@@ -39,6 +43,16 @@ int parse_http_request(const char *buffer,struct Request *req)
             }
         }
         strncpy(req->host,host_port_tmp,sizeof(req->host) - 1);
+    }
+
+    char *cx = strstr(buffer, "Connection:");
+    if(cx)
+    {
+        char conn_tmp[32];
+        if (sscanf(cx, "Connection: %31[^\r\n]", conn_tmp) == 1)
+        {
+            req->keep_alive = (strcasecmp(conn_tmp, "keep-alive") == 0);
+        }
     }
 
     return 0;
